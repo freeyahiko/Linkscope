@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linkscope — see what a link really does</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#e9ebef; --surface:#ffffff; --ink:#171a20; --muted:#697080;
+    --line:#d7dbe2; --line-soft:#e7eaef;
+    --brand:#1c6f6a; --brand-ink:#0f4b47;
+    --safe:#12784f; --safe-bg:#e0f0e7;
+    --low:#7a6510; --low-bg:#f3eccf;
+    --caution:#b25c0c; --caution-bg:#f6e3cf;
+    --danger:#c22b39; --danger-bg:#f6dadd;
+    --seg-scheme:#8a6f2e; --seg-host:#1c6f6a; --seg-danger:#c22b39;
+    --seg-path:#5b6472; --seg-user:#c22b39;
+    --shadow:0 1px 2px rgba(20,25,35,.04),0 8px 28px rgba(20,25,35,.06);
+    --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+    --disp:'Space Grotesk',system-ui,sans-serif;
+    --body:'Inter',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);
+    font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:760px;margin:0 auto;padding:0 20px 80px}
+
+  /* ---- header ---- */
+  header{
+    position:relative;overflow:hidden;
+    background:
+      linear-gradient(180deg,#12403d 0%,#1a5a55 100%);
+    color:#eafaf7;
+    border-bottom:1px solid #0d3330;
+  }
+  header .grid{
+    position:absolute;inset:0;opacity:.14;
+    background-image:linear-gradient(#8fd8cf 1px,transparent 1px),linear-gradient(90deg,#8fd8cf 1px,transparent 1px);
+    background-size:26px 26px;mask-image:radial-gradient(120% 90% at 70% -10%,#000 40%,transparent 75%);
+    -webkit-mask-image:radial-gradient(120% 90% at 70% -10%,#000 40%,transparent 75%);
+  }
+  .hd{position:relative;max-width:760px;margin:0 auto;padding:30px 20px 26px}
+  .brandrow{display:flex;align-items:center;gap:11px}
+  .mark{width:30px;height:30px;flex:none}
+  .brandrow h1{
+    font-family:var(--disp);font-weight:700;font-size:23px;letter-spacing:-.02em;
+    margin:0;color:#fff;
+  }
+  .tag{margin:9px 0 0;color:#bfe6e0;font-size:14.5px;max-width:52ch}
+  .disc{
+    margin-top:14px;display:inline-flex;gap:7px;align-items:center;
+    font-size:12px;color:#a7d8d1;font-family:var(--mono);
+    border:1px solid rgba(143,216,207,.3);border-radius:99px;padding:4px 11px;
+  }
+
+  /* ---- tabs ---- */
+  .tabs{display:flex;gap:6px;margin:22px 0 18px}
+  .tab{
+    font-family:var(--disp);font-weight:600;font-size:14px;
+    background:transparent;border:1px solid var(--line);color:var(--muted);
+    padding:9px 16px;border-radius:10px;cursor:pointer;transition:.15s;
+  }
+  .tab[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .tab:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+  .panel[hidden]{display:none}
+
+  /* ---- input card ---- */
+  .card{
+    background:var(--surface);border:1px solid var(--line);border-radius:16px;
+    box-shadow:var(--shadow);padding:20px;
+  }
+  label.fld{display:block;font-family:var(--disp);font-weight:600;font-size:13px;
+    letter-spacing:.01em;margin-bottom:9px;color:var(--ink)}
+  .inrow{display:flex;gap:10px}
+  input[type=text]{
+    flex:1;min-width:0;font-family:var(--mono);font-size:14px;color:var(--ink);
+    background:#fbfcfd;border:1.5px solid var(--line);border-radius:11px;
+    padding:12px 13px;transition:.15s;
+  }
+  input[type=text]:focus{outline:none;border-color:var(--brand);background:#fff;
+    box-shadow:0 0 0 4px rgba(28,111,106,.12)}
+  .btn{
+    font-family:var(--disp);font-weight:600;font-size:14px;cursor:pointer;
+    background:var(--brand);color:#fff;border:none;border-radius:11px;
+    padding:12px 20px;transition:.15s;white-space:nowrap;
+  }
+  .btn:hover{background:var(--brand-ink)}
+  .btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .examples{margin-top:12px;display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+  .examples span{font-size:12.5px;color:var(--muted);margin-right:2px}
+  .chipex{
+    font-family:var(--mono);font-size:12px;background:#f1f3f6;border:1px solid var(--line);
+    color:var(--muted);border-radius:7px;padding:4px 9px;cursor:pointer;transition:.12s;
+  }
+  .chipex:hover{border-color:var(--brand);color:var(--brand)}
+
+  /* ---- result ---- */
+  #result{margin-top:18px}
+  #result[hidden]{display:none}
+
+  .verdict{
+    display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+    border-radius:16px;padding:20px 22px;border:1px solid var(--line);
+  }
+  .verdict.sev-Safe{background:var(--safe-bg);border-color:#bfe0cd}
+  .verdict.sev-Low{background:var(--low-bg);border-color:#e3d9a8}
+  .verdict.sev-Medium{background:var(--caution-bg);border-color:#eccba0}
+  .verdict.sev-High{background:var(--danger-bg);border-color:#eab7bd}
+  .verdict.sev-Critical{background:var(--danger-bg);border-color:#e08e97}
+
+  .gauge{flex:none}
+  .vtext{flex:1;min-width:200px}
+  .sevlabel{font-family:var(--disp);font-weight:700;font-size:22px;letter-spacing:-.01em;margin:0}
+  .sev-Safe .sevlabel{color:var(--safe)} .sev-Low .sevlabel{color:var(--low)}
+  .sev-Medium .sevlabel{color:var(--caution)} .sev-High .sevlabel{color:var(--danger)}
+  .sev-Critical .sevlabel{color:var(--danger)}
+  .verdict p{margin:6px 0 0;font-size:14.5px;color:#333a44}
+
+  .sec-title{font-family:var(--disp);font-weight:600;font-size:12px;letter-spacing:.08em;
+    text-transform:uppercase;color:var(--muted);margin:24px 0 11px}
+
+  /* anatomy */
+  .anatomy{
+    background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    padding:16px 16px 6px;box-shadow:var(--shadow);overflow-x:auto;
+  }
+  .urlstrip{font-family:var(--mono);font-size:15px;white-space:nowrap;line-height:2.4}
+  .seg{position:relative;padding:2px 1px;border-bottom:2.5px solid transparent;cursor:default}
+  .seg.scheme{color:var(--seg-scheme);border-color:var(--seg-scheme)}
+  .seg.user{color:#fff;background:var(--seg-user);border-radius:4px;padding:2px 4px}
+  .seg.host{color:var(--seg-host);border-color:var(--seg-host);font-weight:600}
+  .seg.reg{background:rgba(28,111,106,.13);border-radius:4px}
+  .seg.path{color:var(--seg-path);border-color:var(--seg-path)}
+  .seg.danger{color:#fff;background:var(--seg-danger);border-radius:4px;padding:2px 4px;font-weight:600}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)}
+  .legend span{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+  .dot{width:9px;height:9px;border-radius:3px;flex:none}
+
+  /* flags */
+  .flags{display:flex;flex-direction:column;gap:9px}
+  .flag{
+    display:flex;gap:12px;align-items:flex-start;background:var(--surface);
+    border:1px solid var(--line);border-left-width:4px;border-radius:11px;padding:13px 15px;
+  }
+  .flag .fi{width:22px;height:22px;flex:none;margin-top:1px}
+  .flag.critical{border-left-color:var(--danger)}
+  .flag.high{border-left-color:var(--danger)}
+  .flag.med{border-left-color:var(--caution)}
+  .flag.low{border-left-color:var(--low)}
+  .flag p{margin:0;font-size:14px}
+  .flag .ttl{font-family:var(--disp);font-weight:600;font-size:13.5px}
+  .noflags{display:flex;gap:11px;align-items:center;background:var(--safe-bg);
+    border:1px solid #bfe0cd;border-radius:12px;padding:14px 16px;color:#1a5c3d;font-size:14px}
+
+  .vtbtn{
+    margin-top:16px;display:inline-flex;align-items:center;gap:8px;
+    font-family:var(--disp);font-weight:600;font-size:13.5px;text-decoration:none;
+    color:var(--brand);border:1px solid var(--line);border-radius:10px;padding:10px 15px;
+    background:var(--surface);transition:.15s;
+  }
+  .vtbtn:hover{border-color:var(--brand);background:#f6fbfa}
+
+  /* file drop */
+  .drop{
+    border:2px dashed var(--line);border-radius:16px;background:var(--surface);
+    padding:38px 20px;text-align:center;transition:.15s;cursor:pointer;
+  }
+  .drop.hot{border-color:var(--brand);background:#f4faf9}
+  .drop svg{opacity:.5;margin-bottom:8px}
+  .drop .big{font-family:var(--disp);font-weight:600;font-size:16px}
+  .drop .sub{color:var(--muted);font-size:13px;margin-top:4px}
+  .drop input{display:none}
+  .filecard{margin-top:16px}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:8px 14px;font-size:14px;margin-top:4px}
+  .kv dt{color:var(--muted);font-family:var(--disp);font-weight:600;font-size:13px}
+  .kv dd{margin:0;font-family:var(--mono);font-size:13px;word-break:break-all}
+
+  footer{margin-top:40px;text-align:center;font-size:12.5px;color:var(--muted)}
+  footer a{color:var(--brand)}
+  a{color:var(--brand)}
+
+  @media (max-width:560px){
+    .inrow{flex-direction:column}
+    .verdict{gap:14px}
+    .brandrow h1{font-size:20px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="grid"></div>
+  <div class="hd">
+    <div class="brandrow">
+      <svg class="mark" viewBox="0 0 32 32" fill="none">
+        <path d="M14 3.2 5 7v7c0 6.1 3.8 9.9 9 11.8 5.2-1.9 9-5.7 9-11.8V7l-9-3.8Z" fill="#0d3330" stroke="#7fe0d4" stroke-width="1.4"/>
+        <circle cx="13.3" cy="13" r="4.1" stroke="#7fe0d4" stroke-width="1.7"/>
+        <path d="m16.4 16.1 3.1 3.1" stroke="#7fe0d4" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+      <h1>Linkscope</h1>
+    </div>
+    <p class="tag">See what a link really does before you click it. Paste a link and Linkscope pulls it apart to show you the tricks scammers hide in plain sight.</p>
+    <div class="disc">runs entirely on your device · nothing is sent anywhere</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="tabs" role="tablist">
+    <button class="tab" id="tab-link" role="tab" aria-selected="true" aria-controls="panel-link">Check a link</button>
+    <button class="tab" id="tab-file" role="tab" aria-selected="false" aria-controls="panel-file">Check a file</button>
+  </div>
+
+  <!-- LINK PANEL -->
+  <section class="panel" id="panel-link" role="tabpanel" aria-labelledby="tab-link">
+    <div class="card">
+      <label class="fld" for="url">Paste a link to inspect</label>
+      <div class="inrow">
+        <input type="text" id="url" placeholder="e.g. http://paypa1-secure.com/login" autocomplete="off" spellcheck="false">
+        <button class="btn" id="checkbtn">Inspect link</button>
+      </div>
+      <div class="examples">
+        <span>Try one:</span>
+        <button class="chipex" data-u="https://www.google.com/search?q=cats">a safe one</button>
+        <button class="chipex" data-u="http://paypa1.com/login">a fake bank</button>
+        <button class="chipex" data-u="https://google.com@evil-server.ru/">the @ trick</button>
+        <button class="chipex" data-u="http://192.168.0.1/setup.exe">a hidden .exe</button>
+        <button class="chipex" data-u="https://amazon.secure-login-verify.top/account">a lookalike</button>
+      </div>
+    </div>
+
+    <div id="result" hidden>
+      <div class="verdict" id="verdict">
+        <div class="gauge" id="gauge"></div>
+        <div class="vtext">
+          <p class="sevlabel" id="sevlabel"></p>
+          <p id="verdicttext"></p>
+        </div>
+      </div>
+
+      <div class="sec-title">What the link is made of</div>
+      <div class="anatomy">
+        <div class="urlstrip" id="urlstrip"></div>
+        <div class="legend">
+          <span><i class="dot" style="background:var(--seg-scheme)"></i>how it connects</span>
+          <span><i class="dot" style="background:var(--seg-host)"></i>the real website</span>
+          <span><i class="dot" style="background:var(--seg-path)"></i>the page/file</span>
+          <span><i class="dot" style="background:var(--seg-danger)"></i>danger</span>
+        </div>
+      </div>
+
+      <div class="sec-title" id="flagstitle">Warning signs</div>
+      <div class="flags" id="flags"></div>
+
+      <a class="vtbtn" id="vtlink" href="#" target="_blank" rel="noopener noreferrer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Get a second opinion on VirusTotal
+      </a>
+    </div>
+  </section>
+
+  <!-- FILE PANEL -->
+  <section class="panel" id="panel-file" role="tabpanel" aria-labelledby="tab-file" hidden>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a file to inspect">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M14 3v5h5M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-5Z" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      <div class="big">Drop a file here, or tap to choose</div>
+      <div class="sub">The file never leaves your device. Linkscope reads its fingerprint and flags risky types.</div>
+      <input type="file" id="fileinput">
+    </div>
+    <div id="fileresult"></div>
+  </section>
+
+  <footer>
+    Linkscope flags <em>risk</em> — it can't guarantee safety. When unsure, don't click.<br>
+    Open-source · runs offline · <a href="README.md">how it works</a>
+  </footer>
+</div>
+
+<script>
+/* ============================================================
+   Linkscope scoring engine — pure, offline, no network.
+   Ported from the tested Python heuristics.
+   ============================================================ */
+const KNOWN_BRANDS = ["google","facebook","instagram","microsoft","apple","amazon",
+  "paypal","netflix","outlook","office365","linkedin","dropbox","coinbase","binance",
+  "chase","wellsfargo","bankofamerica","steam","discord","whatsapp","youtube","twitter"];
+const SUSPICIOUS_TLDS = new Set(["zip","mov","xyz","top","tk","ml","ga","cf","gq",
+  "click","country","kim","work","rest","quest","cam"]);
+const URL_SHORTENERS = new Set(["bit.ly","tinyurl.com","goo.gl","t.co","ow.ly","is.gd",
+  "buff.ly","cutt.ly","rebrand.ly","shorturl.at","rb.gy"]);
+const DANGEROUS_EXTS = new Set(["exe","scr","bat","cmd","com","pif","msi","vbs","js",
+  "jar","ps1","hta","cpl","reg","dll"]);
+
+function levenshtein(a,b){
+  if(a===b) return 0; if(!a) return b.length; if(!b) return a.length;
+  let prev=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){
+    let cur=[i];
+    for(let j=1;j<=b.length;j++)
+      cur.push(Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]!==b[j-1]?1:0)));
+    prev=cur;
+  }
+  return prev[b.length];
+}
+function registrableDomain(host){
+  const p=host.split(".");
+  if(p.length<=2) return host;
+  const sl=new Set(["co","com","org","net","gov","ac","edu"]);
+  if(sl.has(p[p.length-2])&&p.length>=3) return p.slice(-3).join(".");
+  return p.slice(-2).join(".");
+}
+
+function scoreUrl(raw){
+  raw=(raw||"").trim();
+  const reasons=[];  let score=0;
+  if(!raw) return {score:0,severity:"Safe",reasons:[],parts:[],host:""};
+
+  let parsed;
+  try{ parsed=new URL(raw.includes("://")?raw:"http://"+raw); }
+  catch(e){ return {score:10,severity:"Low",reasons:[{t:"Not a readable link",d:"This doesn't look like a valid web address.",lvl:"low"}],parts:[{text:raw,cls:""}],host:""}; }
+
+  const scheme=parsed.protocol.replace(":","").toLowerCase();
+  const host=(parsed.hostname||"").toLowerCase();
+  const path=(parsed.pathname||"")+(parsed.search||"");
+  const user=parsed.username;
+  const labels=host.split(".");
+  const reg=registrableDomain(host);
+
+  // 1) @ credential trick
+  if(user){ score+=40; reasons.push({t:"Hidden real destination",lvl:"critical",
+    d:`Everything before the “@” is a decoy. This link actually goes to “${host}”, not what it appears to.`}); }
+  // 2) raw IP
+  const isIP=/^\d{1,3}(\.\d{1,3}){3}$/.test(host)||/^0x/i.test(host);
+  if(isIP){ score+=35; reasons.push({t:"Goes to a bare IP address",lvl:"high",
+    d:"Legitimate sites use names (like amazon.com), not raw numbers. This is common for malware servers."}); }
+  // 3) scheme
+  if(scheme==="http"){ score+=15; reasons.push({t:"Not encrypted (plain HTTP)",lvl:"low",
+    d:"Anything you type could be read in transit. Real login pages use https."}); }
+  else if(scheme!=="https"){ score+=25; reasons.push({t:`Unusual “${scheme}://” link`,lvl:"med",
+    d:"This isn't a normal web link and may try to open another program."}); }
+  // 4) punycode
+  if(labels.some(l=>l.startsWith("xn--"))){ score+=30; reasons.push({t:"Disguised letters (punycode)",lvl:"high",
+    d:"The address uses look-alike characters (like a Cyrillic “а” for “a”) to imitate a real site."}); }
+  // 5) suspicious TLD
+  const tld=labels[labels.length-1]||"";
+  if(SUSPICIOUS_TLDS.has(tld)){ score+=15; reasons.push({t:`“.${tld}” is a high-abuse ending`,lvl:"low",
+    d:"This domain ending is cheap and heavily used by scam sites (though some legit sites use it too)."}); }
+  // 6) shortener
+  if(URL_SHORTENERS.has(reg)){ score+=25; reasons.push({t:"Shortened link — destination hidden",lvl:"med",
+    d:`A ${reg} link hides where it really sends you. You can't judge it until you expand it.`}); }
+  // 7) deep subdomains
+  if(labels.length>=5){ score+=15; reasons.push({t:"Deeply nested subdomains",lvl:"med",
+    d:`${labels.length} layers deep — a classic way to bury the real domain and look official.`}); }
+  // 8) brand impersonation
+  const core=(reg.split(".")[0]||"").replace(/[^a-z0-9]/g,"");
+  const regLen=reg.split(".").length;
+  if(!KNOWN_BRANDS.includes(core)){
+    for(const brand of KNOWN_BRANDS){
+      if(brand.length<4) continue;
+      const d=levenshtein(core,brand);
+      if(d>0&&d<=2&&Math.abs(core.length-brand.length)<=2){
+        score+=30; reasons.push({t:`Misspelling of “${brand}”`,lvl:"high",
+          d:`The domain “${core}” is one or two letters off from “${brand}” — a typosquat.`}); break;
+      }
+      if(core.includes(brand)&&core.length>brand.length+2){
+        score+=20; reasons.push({t:`“${brand}” buried in the domain`,lvl:"med",
+          d:`“${brand}” appears inside “${core}”, but the site isn't actually ${brand}.`}); break;
+      }
+      if(labels.slice(0,labels.length-regLen).includes(brand)){
+        score+=25; reasons.push({t:`“${brand}” is only a subdomain`,lvl:"high",
+          d:`This looks like ${brand}, but the real site is “${reg}”. The ${brand} part is decoration.`}); break;
+      }
+    }
+  }
+  // 9) dangerous file
+  const dec=decodeURIComponent(path).toLowerCase();
+  const m=dec.match(/\.([a-z0-9]{1,5})(?:$|[?#])/);
+  let dangerExt=null;
+  if(m&&DANGEROUS_EXTS.has(m[1])){ dangerExt=m[1]; score+=35;
+    reasons.push({t:`Downloads a “.${m[1]}” program`,lvl:"critical",
+      d:`This link points straight at an executable file. Opening it runs code on your computer.`}); }
+  // 10) obfuscation
+  if((raw.match(/%/g)||[]).length>=5){ score+=10; reasons.push({t:"Heavily encoded",lvl:"low",
+    d:"Lots of % codes are often used to hide the real path from you."}); }
+  if(raw.length>120){ score+=5; reasons.push({t:"Unusually long",lvl:"low",
+    d:"Very long links can hide their true target in the clutter."}); }
+
+  score=Math.max(0,Math.min(100,score));
+  let severity="Safe";
+  if(score>=70) severity="Critical"; else if(score>=45) severity="High";
+  else if(score>=25) severity="Medium"; else if(score>=10) severity="Low";
+
+  // build anatomy segments
+  const parts=[];
+  parts.push({text:scheme+"://",cls:"scheme"});
+  if(user){ parts.push({text:parsed.username+(parsed.password?":"+parsed.password:"")+"@",cls:"user"}); }
+  // host, with registrable domain emphasised
+  if(host){
+    const regParts=reg.split(".");
+    const sub=labels.slice(0,labels.length-regParts.length).join(".");
+    if(sub){ parts.push({text:sub+".",cls:"host"}); }
+    parts.push({text:reg,cls:"host reg"});
+  }
+  if(parsed.port) parts.push({text:":"+parsed.port,cls:"host"});
+  // path (highlight dangerous ext)
+  if(path&&path!=="/"){
+    if(dangerExt){
+      const idx=path.toLowerCase().lastIndexOf("."+dangerExt);
+      parts.push({text:path.slice(0,idx),cls:"path"});
+      parts.push({text:path.slice(idx),cls:"danger"});
+    } else {
+      parts.push({text:path,cls:"path"});
+    }
+  } else if(path==="/"){ parts.push({text:"/",cls:"path"}); }
+
+  return {score,severity,reasons,parts,host,raw};
+}
+
+/* ---------- gauge ---------- */
+function gaugeSVG(score,sevColor){
+  const a=Math.PI*(1-score/100); // 180deg..0
+  const cx=52,cy=52,r=42;
+  const x=cx+r*Math.cos(a), y=cy-r*Math.sin(a);
+  const large=0; // always <=180
+  const arc=score/100>0.5?1:0;
+  // filled arc from left (180) to needle
+  const sx=cx-r, sy=cy;
+  return `<svg width="104" height="62" viewBox="0 0 104 60" aria-hidden="true">
+    <path d="M10 52 A42 42 0 0 1 94 52" fill="none" stroke="#e2e6ec" stroke-width="9" stroke-linecap="round"/>
+    <path d="M${sx} ${sy} A${r} ${r} 0 ${arc} 1 ${x} ${y}" fill="none" stroke="${sevColor}" stroke-width="9" stroke-linecap="round"/>
+    <circle cx="${x}" cy="${y}" r="5.5" fill="${sevColor}"/>
+    <text x="52" y="48" text-anchor="middle" font-family="Space Grotesk,sans-serif" font-weight="700" font-size="21" fill="#171a20">${score}</text>
+  </svg>`;
+}
+
+const SEV_COLOR={Safe:"#12784f",Low:"#7a6510",Medium:"#b25c0c",High:"#c22b39",Critical:"#c22b39"};
+const SEV_WORD={Safe:"No obvious red flags",Low:"Looks low-risk",Medium:"Be careful",High:"Very likely unsafe",Critical:"Do not click"};
+const SEV_TEXT={
+  Safe:"Nothing here trips the usual scam or malware tests. That's reassuring — but no checker can promise a link is 100% safe, so still trust your gut.",
+  Low:"A minor warning sign or two. It's probably fine, but stay alert and make sure the address is the site you expected.",
+  Medium:"This link has real warning signs. Don't enter passwords or payment details until you're sure it's the genuine site.",
+  High:"Strong signs of a fake or malicious link — the kind used for phishing and scams. Best not to click it.",
+  Critical:"This link matches the pattern of an outright scam or a malware download. Don't click it, and don't enter anything."
+};
+
+function render(res){
+  const box=document.getElementById("result");
+  const v=document.getElementById("verdict");
+  v.className="verdict sev-"+res.severity;
+  document.getElementById("gauge").innerHTML=gaugeSVG(res.score,SEV_COLOR[res.severity]);
+  document.getElementById("sevlabel").textContent=SEV_WORD[res.severity]+"  ·  "+res.score+"/100";
+  document.getElementById("verdicttext").textContent=SEV_TEXT[res.severity];
+
+  // anatomy
+  const strip=document.getElementById("urlstrip");
+  strip.innerHTML=res.parts.map(p=>`<span class="seg ${p.cls}">${escapeHtml(p.text)}</span>`).join("");
+
+  // flags
+  const wrap=document.getElementById("flags");
+  const title=document.getElementById("flagstitle");
+  if(res.reasons.length===0){
+    title.textContent="Warning signs";
+    wrap.innerHTML=`<div class="noflags">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="m5 13 4 4L19 7" stroke="#12784f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      None found. This link passed every check Linkscope runs.</div>`;
+  } else {
+    title.textContent=`Warning signs (${res.reasons.length})`;
+    wrap.innerHTML=res.reasons.map(r=>`
+      <div class="flag ${r.lvl}">
+        <svg class="fi" viewBox="0 0 24 24" fill="none"><path d="M12 3 2 20h20L12 3Z" stroke="${flagColor(r.lvl)}" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4M12 17h.01" stroke="${flagColor(r.lvl)}" stroke-width="2" stroke-linecap="round"/></svg>
+        <div><p class="ttl">${escapeHtml(r.t)}</p><p>${escapeHtml(r.d)}</p></div>
+      </div>`).join("");
+  }
+
+  const vt=document.getElementById("vtlink");
+  vt.href="https://www.virustotal.com/gui/search/"+encodeURIComponent(res.raw||"");
+
+  box.hidden=false;
+  box.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"nearest"});
+}
+function flagColor(l){return l==="critical"||l==="high"?"#c22b39":l==="med"?"#b25c0c":"#7a6510";}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+/* ---------- events ---------- */
+const input=document.getElementById("url");
+function run(){ const r=scoreUrl(input.value); if(r.raw!==undefined||input.value.trim()) render(r); }
+document.getElementById("checkbtn").addEventListener("click",run);
+input.addEventListener("keydown",e=>{if(e.key==="Enter")run();});
+document.querySelectorAll(".chipex").forEach(c=>c.addEventListener("click",()=>{
+  input.value=c.dataset.u; run();
+}));
+
+/* tabs */
+const tabs=[document.getElementById("tab-link"),document.getElementById("tab-file")];
+const panels={"tab-link":"panel-link","tab-file":"panel-file"};
+tabs.forEach(t=>t.addEventListener("click",()=>{
+  tabs.forEach(x=>{x.setAttribute("aria-selected",x===t);document.getElementById(panels[x.id]).hidden=(x!==t);});
+}));
+
+/* ---------- file checker ---------- */
+const drop=document.getElementById("drop");
+const fileinput=document.getElementById("fileinput");
+const fileresult=document.getElementById("fileresult");
+drop.addEventListener("click",()=>fileinput.click());
+drop.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fileinput.click();}});
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("hot");}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("hot");}));
+drop.addEventListener("drop",e=>{if(e.dataTransfer.files[0])inspectFile(e.dataTransfer.files[0]);});
+fileinput.addEventListener("change",e=>{if(e.target.files[0])inspectFile(e.target.files[0]);});
+
+function fmtSize(b){if(b<1024)return b+" B";if(b<1048576)return (b/1024).toFixed(1)+" KB";if(b<1073741824)return (b/1048576).toFixed(1)+" MB";return (b/1073741824).toFixed(2)+" GB";}
+
+async function inspectFile(file){
+  const ext=(file.name.split(".").pop()||"").toLowerCase();
+  const dangerous=DANGEROUS_EXTS.has(ext);
+  fileresult.innerHTML=`<div class="card filecard"><p style="margin:0;color:var(--muted)">Reading fingerprint…</p></div>`;
+  let hash="(couldn't read — try opening Linkscope over https)";
+  try{
+    const buf=await file.arrayBuffer();
+    const dig=await crypto.subtle.digest("SHA-256",buf);
+    hash=[...new Uint8Array(dig)].map(x=>x.toString(16).padStart(2,"0")).join("");
+  }catch(e){}
+
+  const banner = dangerous
+    ? `<div class="verdict sev-High" style="margin:0 0 16px"><div class="vtext">
+         <p class="sevlabel" style="color:var(--danger)">Risky file type · .${escapeHtml(ext)}</p>
+         <p>This is a type that can run programs on your computer. Only open it if you completely trust the source.</p></div></div>`
+    : `<div class="verdict sev-Safe" style="margin:0 0 16px"><div class="vtext">
+         <p class="sevlabel" style="color:var(--safe)">Not a program file</p>
+         <p>“.${escapeHtml(ext||"?")}” isn't a directly-executable type. That's not a full guarantee — check the fingerprint below for certainty.</p></div></div>`;
+
+  fileresult.innerHTML=`
+    ${banner}
+    <div class="card filecard">
+      <dl class="kv">
+        <dt>Name</dt><dd>${escapeHtml(file.name)}</dd>
+        <dt>Size</dt><dd>${fmtSize(file.size)}</dd>
+        <dt>Type</dt><dd>${escapeHtml(file.type||"unknown")}</dd>
+        <dt>SHA-256</dt><dd>${escapeHtml(hash)}</dd>
+      </dl>
+      <a class="vtbtn" target="_blank" rel="noopener noreferrer"
+         href="https://www.virustotal.com/gui/search/${encodeURIComponent(hash)}">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M3 12h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Check this fingerprint against 70+ antivirus engines
+      </a>
+      <p style="font-size:12.5px;color:var(--muted);margin:12px 0 0">
+        The fingerprint is a unique code for this exact file. If any antivirus in the world has seen it and flagged it, VirusTotal will tell you — without you uploading the file.</p>
+    </div>`;
+}
+</script>
+</body>
+</html>
